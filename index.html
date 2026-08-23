@@ -85,6 +85,30 @@
     font-family: -apple-system, sans-serif;
     pointer-events: none;
   }
+  #zoomControls {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  #zoomControls button {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    background: white;
+    color: #111;
+    font-size: 22px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+    padding: 0;
+    margin: 0;
+  }
+  #zoomControls button:hover { background: #f0f0f0; }
+  #zoomControls button:active { background: #e0e0e0; }
 </style>
 </head>
 <body>
@@ -161,6 +185,10 @@
 </div>
 
 <div id="canvasWrap">
+  <div id="zoomControls">
+    <button id="zoomInBtn" aria-label="Zoom in">+</button>
+    <button id="zoomOutBtn" aria-label="Zoom out">&minus;</button>
+  </div>
   <div id="hint">Left-drag: rotate &middot; Right-drag: pan &middot; Scroll: zoom</div>
 </div>
 
@@ -202,6 +230,14 @@ renderer.domElement.addEventListener('wheel', (e) => {
   camDistance = Math.min(Math.max(camDistance, 2), 15);
   updateCameraTransform();
 }, { passive: false });
+
+function zoomBy(amount) {
+  camDistance += amount;
+  camDistance = Math.min(Math.max(camDistance, 2), 15);
+  updateCameraTransform();
+}
+document.getElementById('zoomInBtn').addEventListener('click', () => zoomBy(-0.6));
+document.getElementById('zoomOutBtn').addEventListener('click', () => zoomBy(0.6));
 
 // ---------- Object rotation: true trackball (world-axis quaternion composition) ----------
 const DEFAULT_EULER = new THREE.Euler(-0.4, 0.6, 0);
