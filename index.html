@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cross-Contour Shape Generator</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Arial, sans-serif;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    background: #ffffff;
+  }
+  #panel {
+    width: 260px;
+    flex-shrink: 0;
+    background: #f4f4f5;
+    border-right: 1px solid #ddd;
+    padding: 16px;
+    overflow-y: auto;
+  }
+  #panel h1 {
+    font-size: 16px;
+    margin: 0 0 16px 0;
+    color: #111;
+  }
+  .field {
+    margin-bottom: 16px;
+  }
+  .field label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 4px;
+  }
+  .field .value {
+    font-weight: 400;
+    color: #666;
+    float: right;
+  }
+  select, input[type="range"] {
+    width: 100%;
+  }
+  select {
+    padding: 6px;
+    border-radius: 4px;
+    border: 1px solid #ccc;
+    background: white;
+  }
+  button {
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 4px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    margin-bottom: 8px;
+  }
+  #screenshotBtn {
+    background: #111;
+    color: white;
+  }
+  #screenshotBtn:hover { background: #333; }
+  #resetBtn {
+    background: #e5e5e5;
+    color: #111;
+  }
+  #resetBtn:hover { background: #d5d5d5; }
+  #canvasWrap {
+    flex: 1;
+    position: relative;
+  }
+  #hint {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11px;
+    color: #999;
+    font-family: -apple-system, sans-serif;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+
+<div id="panel">
+  <h1>Cross-Contour Shape Generator</h1>
+
+  <div class="field">
+    <label>Shape</label>
+    <select id="shapeSelect">
+      <option value="sphere">Sphere</option>
+      <option value="ellipsoid">Ellipsoid</option>
+      <option value="cylinder">Cylinder</option>
+      <option value="cube">Cube / Rectangular Prism</option>
+      <option value="teardrop">Teardrop</option>
+      <option value="lemon">Lemon</option>
+      <option value="apple">Apple</option>
+      <option value="pumpkin">Pumpkin</option>
+      <option value="bottle">Bottle</option>
+      <option value="teapot">Teapot</option>
+      <option value="revolved">Revolved</option>
+      <option value="organic">Organic Blob</option>
+      <option value="paper">Curled Paper</option>
+      <option value="chameleon">Chameleon</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label>Latitude Lines <span class="value" id="latVal">10</span></label>
+    <input type="range" id="latSlider" min="2" max="24" value="10">
+  </div>
+
+  <div class="field">
+    <label>Longitude Lines <span class="value" id="longVal">12</span></label>
+    <input type="range" id="longSlider" min="3" max="24" value="12">
+  </div>
+
+  <div class="field" id="stretchField" style="display:none;">
+    <label>Height Stretch <span class="value" id="stretchVal">1.5</span></label>
+    <input type="range" id="stretchSlider" min="0.5" max="2.5" step="0.1" value="1.5">
+  </div>
+
+  <div class="field" id="radiusField" style="display:none;">
+    <label>Base Thickness <span class="value" id="radiusVal">1.0</span></label>
+    <input type="range" id="radiusSlider" min="0.5" max="2" step="0.1" value="1.0">
+  </div>
+
+  <div class="field" id="cubeWidthField" style="display:none;">
+    <label>Width <span class="value" id="cubeWidthVal">1.0</span></label>
+    <input type="range" id="cubeWidthSlider" min="0.5" max="2.5" step="0.1" value="1.0">
+  </div>
+
+  <div class="field" id="cubeHeightField" style="display:none;">
+    <label>Height <span class="value" id="cubeHeightVal">1.0</span></label>
+    <input type="range" id="cubeHeightSlider" min="0.5" max="2.5" step="0.1" value="1.0">
+  </div>
+
+  <div class="field" id="cubeDepthField" style="display:none;">
+    <label>Depth <span class="value" id="cubeDepthVal">1.0</span></label>
+    <input type="range" id="cubeDepthSlider" min="0.5" max="2.5" step="0.1" value="1.0">
+  </div>
+
+  <div class="field" id="regenField" style="display:none;">
+    <button id="regenBlobBtn" style="background:#e5e5e5; color:#111; margin-bottom:0;">Regenerate Blob</button>
+  </div>
+
+  <div class="field">
+    <label>Line Thickness <span class="value" id="thickVal">1.5</span></label>
+    <input type="range" id="thickSlider" min="0.5" max="4" step="0.5" value="1.5">
+  </div>
+
+  <button id="screenshotBtn">Download Screenshot (PNG)</button>
+  <button id="resetBtn">Reset View</button>
+</div>
+
+<div id="canvasWrap">
+  <div id="hint">Left-drag: rotate &middot; Right-drag: pan &middot; Scroll: zoom</div>
+</div>
+
+<script>
+// ---------- Scene setup ----------
+const canvasWrap = document.getElementById('canvasWrap');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xffffff);
+
+const camera = new THREE.PerspectiveCamera(45, canvasWrap.clientWidth / canvasWrap.clientHeight, 0.1, 100);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(canvasWrap.clientWidth, canvasWrap.clientHeight);
+canvasWrap.insertBefore(renderer.domElement, canvasWrap.firstChild);
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('resize', () => {
+  camera.aspect = canvasWrap.clientWidth / canvasWrap.clientHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(canvasWrap.clientWidth, canvasWrap.clientHeight);
+});
+
+// ---------- Camera: fixed orientation, zoom + pan ----------
+const DEFAULT_DISTANCE = 5.5;
+let camDistance = DEFAULT_DISTANCE;
+let panTarget = new THREE.Vector3(0, 0, 0);
+
+function updateCameraTransform() {
+  camera.position.set(panTarget.x, panTarget.y, panTarget.z + camDistance);
+  camera.lookAt(panTarget);
+}
+updateCameraTransform();
+
+renderer.domElement.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  camDistance += e.deltaY * 0.003;
+  camDistance = Math.min(Math.max(camDistance, 2), 15);
+  updateCameraTransform();
+}, { passive: false });
+
+// ---------- Object rotation: true trackball (world-axis quaternion composition) ----------
+const DEFAULT_EULER = new THREE.Euler(-0.4, 0.6, 0);
+let objectQuaternion = new THREE.Quaternion().setFromEuler(DEFAULT_EULER);
+
+let dragMode = null;
+let prevX = 0, prevY = 0;
+const ROT_SPEED = 0.006;
+
+function applyDragRotation(dx, dy) {
+  const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), dx * ROT_SPEED);
+  const qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), dy * ROT_SPEED);
+  objectQuaternion.premultiply(qYaw).premultiply(qPitch);
+  if (currentGroup) currentGroup.quaternion.copy(objectQuaternion);
+}
+function applyDragPan(dx, dy) {
+  const panSpeed = camDistance * 0.0016;
+  panTarget.x -= dx * panSpeed;
+  panTarget.y += dy * panSpeed;
+  updateCameraTransform();
+}
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+  dragMode = (e.button === 2) ? 'pan' : 'rotate';
+  prevX = e.clientX; prevY = e.clientY;
+});
+window.addEventListener('mouseup', () => { dragMode = null; });
+window.addEventListener('mousemove', (e) => {
+  if (!dragMode) return;
+  const dx = e.clientX - prevX, dy = e.clientY - prevY;
+  prevX = e.clientX; prevY = e.clientY;
+  if (dragMode === 'rotate') applyDragRotation(dx, dy); else applyDragPan(dx, dy);
+});
+
+let touchMidX = 0, touchMidY = 0;
+renderer.domElement.addEventListener('touchstart', (e) => {
+  if (e.touches.length === 2) {
+    dragMode = 'pan';
+    touchMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    touchMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+  } else if (e.touches.length === 1) {
+    dragMode = 'rotate';
+    prevX = e.touches[0].clientX; prevY = e.touches[0].clientY;
+  }
+});
+renderer.domElement.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (e.touches.length === 2 && dragMode === 'pan') {
+    const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    applyDragPan(midX - touchMidX, midY - touchMidY);
+    touchMidX = midX; touchMidY = midY;
+  } else if (e.touches.length === 1 && dragMode === 'rotate') {
+    const dx = e.touches[0].clientX - prevX, dy = e.touches[0].clientY - prevY;
+    prevX = e.touches[0].clientX; prevY = e.touches[0].clientY;
+    applyDragRotation(dx, dy);
+  }
+}, { passive: false });
+renderer.domElement.addEventListener('touchend', () => { dragMode = null; });
+
+// ---------- Controls / state ----------
+const shapeSelect = document.getElementById('shapeSelect');
+const latSlider = document.getElementById('latSlider');
+const longSlider = document.getElementById('longSlider');
+const stretchSlider = document.getElementById('stretchSlider');
+const radiusSlider = document.getElementById('radiusSlider');
+const cubeWidthSlider = document.getElementById('cubeWidthSlider');
+const cubeHeightSlider = document.getElementById('cubeHeightSlider');
+const cubeDepthSlider = document.getElementById('cubeDepthSlider');
+const thickSlider = document.getElementById('thickSlider');
+
+const stretchField = document.getElementById('stretchField');
+const radiusField = document.getElementById('radiusField');
+const cubeWidthField = document.getElementById('cubeWidthField');
+const cubeHeightField = document.getElementById('cubeHeightField');
+const cubeDepthField = document.getElementById('cubeDepthField');
+const regenField = document.getElementById('regenField');
+
+const latVal = document.getElementById('latVal');
+const longVal = document.getElementById('longVal');
+const stretchVal = document.getElementById('stretchVal');
+const radiusVal = document.getElementById('radiusVal');
+const cubeWidthVal = document.getElementById('cubeWidthVal');
+const cubeHeightVal = document.getElementById('cubeHeightVal');
+const cubeDepthVal = document.getElementById('cubeDepthVal');
+const thickVal = document.getElementById('thickVal');
+
+let currentGroup = null;
+
+const lineMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
+const occluderMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.FrontSide });
+const outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
+
+function clearShape() {
+  if (currentGroup) {
+    scene.remove(currentGroup);
+    currentGroup.traverse(obj => { if (obj.geometry) obj.geometry.dispose(); });
+  }
+  currentGroup = new THREE.Group();
+  currentGroup.quaternion.copy(objectQuaternion);
+  scene.add(currentGroup);
+}
+
+function addLine(points, closed) {
+  if (points.length < 2) return;
+  const curve = new THREE.CatmullRomCurve3(points, closed);
+  const tubularSegments = Math.max(points.length - 1, 4);
+  const radius = parseFloat(thickSlider.value) * 0.006;
+  const geo = new THREE.TubeGeometry(curve, tubularSegments, radius, 6, closed);
+  currentGroup.add(new THREE.Mesh(geo, lineMat));
+}
+
+// Offsets every vertex along its own normal by a fixed WORLD-SPACE distance.
+// This (not percentage scaling) is what makes the shell work correctly on
+// elongated, off-center shapes like the bottle.
+function offsetAlongNormals(geometry, distance) {
+  const geo = geometry.clone();
+  const pos = geo.attributes.position;
+  const norm = geo.attributes.normal;
+  for (let i = 0; i < pos.count; i++) {
+    pos.setXYZ(i,
+      pos.getX(i) + norm.getX(i) * distance,
+      pos.getY(i) + norm.getY(i) * distance,
+      pos.getZ(i) + norm.getZ(i) * distance
+    );
+  }
+  pos.needsUpdate = true;
+  return geo;
+}
+
+// Computes signed volume of a closed mesh to detect inverted triangle winding,
+// and flips it if needed. Protects any custom-built geometry (pumpkin, blob, etc.)
+// from rendering the outline shell inside-out.
+function ensureOutwardWinding(geometry) {
+  const idx = geometry.index;
+  if (!idx) return geometry;
+  const pos = geometry.attributes.position;
+  let vol = 0;
+  for (let i = 0; i < idx.count; i += 3) {
+    const ia = idx.getX(i), ib = idx.getX(i + 1), ic = idx.getX(i + 2);
+    const ax = pos.getX(ia), ay = pos.getY(ia), az = pos.getZ(ia);
+    const bx = pos.getX(ib), by = pos.getY(ib), bz = pos.getZ(ib);
+    const cx = pos.getX(ic), cy = pos.getY(ic), cz = pos.getZ(ic);
+    vol += ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx);
+  }
+  if (vol < 0) {
+    for (let i = 0; i < idx.count; i += 3) {
+      const b = idx.getX(i + 1), c = idx.getX(i + 2);
+      idx.setX(i + 1, c);
+      idx.setX(i + 2, b);
+    }
+    idx.needsUpdate = true;
+  }
+  return geometry;
+}
+
+function addOccluderAndOutline(geometry) {
+  ensureOutwardWinding(geometry);
+  geometry.computeVertexNormals();
+  const t = parseFloat(thickSlider.value);
+  const lineRadius = t * 0.006; // matches the radius used for interior contour tubes
+  const insetDist = lineRadius + 0.004;
+  const outsetDist = lineRadius + 0.003;
+
+  currentGroup.add(new THREE.Mesh(offsetAlongNormals(geometry, -insetDist), occluderMat));
+  currentGroup.add(new THREE.Mesh(offsetAlongNormals(geometry, outsetDist), outlineMat));
+  geometry.dispose();
+}
+
+// Small accent tube (teapot handle/spout, stems): solid + outline shell
+function addSolidAccent(points, baseRadius, closed) {
+  const t = parseFloat(thickSlider.value);
+  const curve = new THREE.CatmullRomCurve3(points, closed);
+  const segs = Math.max(points.length * 10, 24);
+  const insetR = Math.max(baseRadius - (0.006 + t * 0.002), baseRadius * 0.75);
+  const outsetR = baseRadius + (0.006 + t * 0.0025);
+  currentGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, segs, insetR, 10, closed), occluderMat));
+  currentGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, segs, outsetR, 10, closed), outlineMat));
+}
+
+// Cross-contour rings + a few running lines around a curved tube (teapot handle/spout)
+function addTubeContours(points, tubeRadius, numRings, numLongLines) {
+  const curve = new THREE.CatmullRomCurve3(points, false);
+  const segments = 48;
+  const frames = curve.computeFrenetFrames(segments, false);
+  const curvePts = curve.getSpacedPoints(segments);
+
+  for (let k = 1; k <= numRings; k++) {
+    const idx = Math.round((k / (numRings + 1)) * segments);
+    const center = curvePts[idx], normal = frames.normals[idx], binormal = frames.binormals[idx];
+    const pts = [];
+    for (let s = 0; s <= 20; s++) {
+      const angle = (s / 20) * Math.PI * 2;
+      const off = normal.clone().multiplyScalar(Math.cos(angle) * tubeRadius)
+        .add(binormal.clone().multiplyScalar(Math.sin(angle) * tubeRadius));
+      pts.push(center.clone().add(off));
+    }
+    addLine(pts, true);
+  }
+
+  for (let j = 0; j < numLongLines; j++) {
+    const angle = (j / numLongLines) * Math.PI * 2;
+    const pts = [];
+    for (let i = 0; i <= segments; i++) {
+      const center = curvePts[i], normal = frames.normals[i], binormal = frames.binormals[i];
+      const off = normal.clone().multiplyScalar(Math.cos(angle) * tubeRadius)
+        .add(binormal.clone().multiplyScalar(Math.sin(angle) * tubeRadius));
+      pts.push(center.clone().add(off));
+    }
+    addLine(pts, false);
+  }
+}
+
+// ---------- Generic lathe (surface-of-revolution) shape builder ----------
+function profileRadiusAt(profile, y) {
+  if (y <= profile[0].y) return profile[0].r;
+  if (y >= profile[profile.length - 1].y) return profile[profile.length - 1].r;
+  for (let i = 0; i < profile.length - 1; i++) {
+    const p0 = profile[i], p1 = profile[i + 1];
+    if (y >= p0.y && y <= p1.y) {
+      if (p1.y === p0.y) return p1.r;
+      const t = (y - p0.y) / (p1.y - p0.y);
+      return p0.r + t * (p1.r - p0.r);
+    }
+  }
+  return 0;
+}
+
+function buildLatheShape(profile) {
+  const numLat = parseInt(latSlider.value);
+  const numLong = parseInt(longSlider.value);
+  const segments = 64;
+  const yMin = profile[0].y, yMax = profile[profile.length - 1].y;
+
+  const latheGeo = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(Math.max(p.r, 0.0001), p.y)), 48);
+  addOccluderAndOutline(latheGeo);
+
+  for (let i = 0; i < numLong; i++) {
+    const phi = (i / numLong) * Math.PI * 2;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const y = yMin + (s / segments) * (yMax - yMin);
+      const r = profileRadiusAt(profile, y);
+      pts.push(new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)));
+    }
+    addLine(pts, false);
+  }
+  for (let j = 1; j <= numLat; j++) {
+    const y = yMin + (j / (numLat + 1)) * (yMax - yMin);
+    const r = profileRadiusAt(profile, y);
+    if (r < 0.01) continue;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const phi = (s / segments) * Math.PI * 2;
+      pts.push(new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)));
+    }
+    addLine(pts, true);
+  }
+}
+
+// ---------- Primitive shape builders ----------
+function buildSphere(radius, yScale) {
+  const numLat = parseInt(latSlider.value);
+  const numLong = parseInt(longSlider.value);
+  const segments = 64;
+
+  const geo = new THREE.SphereGeometry(radius, 48, 32);
+  if (yScale !== 1) geo.scale(1, yScale, 1);
+  addOccluderAndOutline(geo);
+
+  for (let i = 0; i < numLong; i++) {
+    const phi = (i / numLong) * Math.PI * 2;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const theta = (s / segments) * Math.PI;
+      pts.push(new THREE.Vector3(
+        radius * Math.sin(theta) * Math.cos(phi),
+        radius * Math.cos(theta) * yScale,
+        radius * Math.sin(theta) * Math.sin(phi)
+      ));
+    }
+    addLine(pts, false);
+  }
+  for (let j = 1; j <= numLat; j++) {
+    const theta = (j / (numLat + 1)) * Math.PI;
+    const r = radius * Math.sin(theta);
+    const y = radius * Math.cos(theta) * yScale;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const phi = (s / segments) * Math.PI * 2;
+      pts.push(new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)));
+    }
+    addLine(pts, true);
+  }
+}
+
+function buildCylinder(heightMult, radiusMult) {
+  const radius = 1 * radiusMult;
+  const height = 2.2 * heightMult;
+  const numLat = parseInt(latSlider.value);
+  const numLong = parseInt(longSlider.value);
+  const segments = 48;
+
+  addOccluderAndOutline(new THREE.CylinderGeometry(radius, radius, height, 48));
+
+  for (let j = 0; j <= numLat + 1; j++) {
+    const y = -height / 2 + (j / (numLat + 1)) * height;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const phi = (s / segments) * Math.PI * 2;
+      pts.push(new THREE.Vector3(radius * Math.cos(phi), y, radius * Math.sin(phi)));
+    }
+    addLine(pts, true);
+  }
+  for (let i = 0; i < numLong; i++) {
+    const phi = (i / numLong) * Math.PI * 2;
+    const x = radius * Math.cos(phi), z = radius * Math.sin(phi);
+    addLine([new THREE.Vector3(x, -height / 2, z), new THREE.Vector3(x, height / 2, z)], false);
+  }
+}
+
+function buildCubeFace(origin, uDir, vDir, rows, cols) {
+  for (let i = 0; i <= rows; i++) {
+    const t = i / rows;
+    const p1 = origin.clone().add(vDir.clone().multiplyScalar(t));
+    addLine([p1, p1.clone().add(uDir)], false);
+  }
+  for (let i = 0; i <= cols; i++) {
+    const t = i / cols;
+    const p1 = origin.clone().add(uDir.clone().multiplyScalar(t));
+    addLine([p1, p1.clone().add(vDir)], false);
+  }
+}
+
+function buildCube(sizeX, sizeY, sizeZ) {
+  const hx = sizeX / 2, hy = sizeY / 2, hz = sizeZ / 2;
+  const rows = parseInt(latSlider.value);
+  const cols = parseInt(longSlider.value);
+
+  addOccluderAndOutline(new THREE.BoxGeometry(sizeX, sizeY, sizeZ));
+
+  const X = new THREE.Vector3(sizeX, 0, 0);
+  const Y = new THREE.Vector3(0, sizeY, 0);
+  const Z = new THREE.Vector3(0, 0, sizeZ);
+
+  buildCubeFace(new THREE.Vector3(-hx, -hy, hz), X, Y, rows, cols);
+  buildCubeFace(new THREE.Vector3(hx, -hy, -hz), X.clone().negate(), Y, rows, cols);
+  buildCubeFace(new THREE.Vector3(hx, -hy, hz), Z.clone().negate(), Y, rows, cols);
+  buildCubeFace(new THREE.Vector3(-hx, -hy, -hz), Z, Y, rows, cols);
+  buildCubeFace(new THREE.Vector3(-hx, hy, hz), X, Z.clone().negate(), rows, cols);
+  buildCubeFace(new THREE.Vector3(-hx, -hy, -hz), X, Z, rows, cols);
+}
+
+// ---------- Organic / named-object profiles ----------
+const TEARDROP_PROFILE = [
+  {r:0,y:-1.1},{r:0.5,y:-1.0},{r:0.72,y:-0.65},{r:0.75,y:-0.25},
+  {r:0.62,y:0.2},{r:0.42,y:0.6},{r:0.25,y:0.9},{r:0.12,y:1.1},{r:0,y:1.3}
+];
+
+const LEMON_PROFILE = [
+  {r:0,y:-1.0},{r:0.55,y:-0.9},{r:0.8,y:-0.55},{r:0.85,y:-0.1},
+  {r:0.8,y:0.3},{r:0.6,y:0.6},{r:0.35,y:0.8},{r:0.12,y:0.92},{r:0,y:1.0}
+];
+
+// True apple: rounded body, with a raised collar + inward dimple at the stem end
+const APPLE_PROFILE = [
+  {r:0,y:-1.0},{r:0.5,y:-0.92},{r:0.78,y:-0.6},{r:0.86,y:-0.2},
+  {r:0.85,y:0.1},{r:0.72,y:0.42},{r:0.5,y:0.62},{r:0.32,y:0.74},
+  {r:0.34,y:0.80},{r:0.16,y:0.85},{r:0,y:0.88}
+];
+
+const PUMPKIN_PROFILE = [
+  {r:0,y:-0.6},{r:0.7,y:-0.55},{r:0.95,y:-0.25},{r:1.0,y:0.0},
+  {r:0.95,y:0.25},{r:0.75,y:0.45},{r:0.4,y:0.58},{r:0.15,y:0.63},{r:0,y:0.65}
+];
+
+const BOTTLE_PROFILE = [
+  {r:0,y:-1.32},{r:0.5,y:-1.28},{r:0.52,y:-0.5},{r:0.5,y:-0.35},
+  {r:0.3,y:-0.05},{r:0.16,y:0.3},{r:0.16,y:0.95},{r:0.22,y:1.0},
+  {r:0.22,y:1.15},{r:0.17,y:1.2},{r:0.17,y:1.3},{r:0,y:1.32}
+];
+
+const TEAPOT_PROFILE = [
+  {r:0,y:-0.6},{r:0.6,y:-0.55},{r:0.85,y:-0.3},{r:0.88,y:0.0},
+  {r:0.8,y:0.2},{r:0.55,y:0.38},{r:0.35,y:0.48},{r:0.22,y:0.5},
+  {r:0.28,y:0.52},{r:0.28,y:0.62},{r:0.1,y:0.65},{r:0.1,y:0.75},{r:0,y:0.78}
+];
+
+function addAppleStem() {
+  addSolidAccent([new THREE.Vector3(0,0.86,0), new THREE.Vector3(0.02,1.0,0.01), new THREE.Vector3(0,1.15,0)], 0.03, false);
+}
+function addPumpkinStem() {
+  addSolidAccent([new THREE.Vector3(0,0.65,0), new THREE.Vector3(0.04,0.8,0.03), new THREE.Vector3(-0.02,0.95,0)], 0.07, false);
+}
+function addTeapotHandleAndSpout() {
+  const numLat = parseInt(latSlider.value);
+  const numLong = parseInt(longSlider.value);
+  const numRings = Math.max(3, Math.round(numLat / 3));
+  const numLongLines = Math.max(3, Math.round(numLong / 4));
+
+  const handlePts = [
+    new THREE.Vector3(-0.82,-0.15,0), new THREE.Vector3(-1.18,-0.05,0),
+    new THREE.Vector3(-1.2,0.2,0), new THREE.Vector3(-0.85,0.32,0)
+  ];
+  addSolidAccent(handlePts, 0.06, false);
+  addTubeContours(handlePts, 0.06, numRings, numLongLines);
+
+  const spoutPts = [
+    new THREE.Vector3(0.8,0.02,0), new THREE.Vector3(1.15,0.12,0),
+    new THREE.Vector3(1.4,0.32,0), new THREE.Vector3(1.45,0.42,0)
+  ];
+  addSolidAccent(spoutPts, 0.07, false);
+  addTubeContours(spoutPts, 0.07, numRings, numLongLines);
+}
+
+// Randomized organic lathe profile ("Revolved")
+function generateRevolvedProfile() {
+  const n = 8;
+  const pts = [{ r: 0, y: -1.1 }];
+  let prevR = 0.4 + Math.random() * 0.3;
+  for (let i = 1; i <= n; i++) {
+    const y = -1.1 + (i / (n + 1)) * 2.2;
+    const target = 0.35 + Math.random() * 0.6;
+    const r = (prevR + target) / 2;
+    pts.push({ r, y });
+    prevR = r;
+  }
+  pts.push({ r: 0, y: 1.1 });
+  return pts;
+}
+let revolvedProfile = generateRevolvedProfile();
+
+// ---------- Pumpkin: true ribbed surface (not a plain lathe) ----------
+function buildPumpkin() {
+  const numLat = parseInt(latSlider.value);
+  const numLong = parseInt(longSlider.value);
+  const numLobes = numLong;
+  const rippleAmp = 0.14;
+  const profile = PUMPKIN_PROFILE;
+  const yMin = profile[0].y, yMax = profile[profile.length - 1].y;
+
+  function radiusAt(y, phi) {
+    return profileRadiusAt(profile, y) * (1 + rippleAmp * Math.cos(numLobes * phi));
+  }
+
+  const heightSeg = 64, radialSeg = 96;
+  const positions = [], indices = [];
+  for (let hi = 0; hi <= heightSeg; hi++) {
+    const y = yMin + (hi / heightSeg) * (yMax - yMin);
+    for (let ri = 0; ri <= radialSeg; ri++) {
+      const phi = (ri / radialSeg) * Math.PI * 2;
+      const r = radiusAt(y, phi);
+      positions.push(r * Math.cos(phi), y, r * Math.sin(phi));
+    }
+  }
+  for (let hi = 0; hi < heightSeg; hi++) {
+    for (let ri = 0; ri < radialSeg; ri++) {
+      const a = hi * (radialSeg + 1) + ri, b = a + radialSeg + 1, c = a + 1, d = b + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  addOccluderAndOutline(geo);
+
+  const segments = 64;
+  for (let i = 0; i < numLong; i++) {
+    const phi = (i / numLong) * Math.PI * 2;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const y = yMin + (s / segments) * (yMax - yMin);
+      const r = radiusAt(y, phi);
+      pts.push(new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)));
+    }
+    addLine(pts, false);
+  }
+  for (let j = 1; j <= numLat; j++) {
+    const y = yMin + (j / (numLat + 1)) * (yMax - yMin);
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const phi = (s / segments) * Math.PI * 2;
+      const r = radiusAt(y, phi);
+      pts.push(new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)));
+    }
+    addLine(pts, true);
+  }
+  addPumpkinStem();
+}
+
+// ---------- Organic Blob: merged/stretched sphere influences ----------
+function generateOrganicBlobBumps() {
+  const numBumps = 4 + Math.floor(Math.random() * 3);
+  const bumps = [];
+  for (let i = 0; i < numBumps; i++) {
+    const theta = Math.random() * Math.PI;
+    const phi = Math.random() * Math.PI * 2;
+    bumps.push({
+      dir: new THREE.Vector3(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi)),
+      height: 0.25 + Math.random() * 0.35,
+      spread: 0.5 + Math.random() * 0.4
+    });
+  }
+  return bumps;
+}
+let organicBlobBumps = generateOrganicBlobBumps();
+
+function organicBlobRadius(theta, phi, bumps) {
+  const dir = new THREE.Vector3(Math.sin(theta) * Math.cos(phi), Math.cos(theta), Math.sin(theta) * Math.sin(phi));
+  let r = 0.65;
+  for (const b of bumps) {
+    const d = Math.min(1, Math.max(-1, dir.dot(b.dir)));
+    const angDist = Math.acos(d);
+    r += b.height * Math.exp(-(angDist * angDist) / (2 * b.spread * b.spread));
+  }
+  return r;
+}
+
+function buildOrganicBlob() {
+  const numLat = parseInt(latSlider.value);
+  const numLong = parseInt(longSlider.value);
+  const segments = 64;
+  const radiusFn = (theta, phi) => organicBlobRadius(theta, phi, organicBlobBumps);
+
+  const thetaSeg = 48, phiSeg = 48;
+  const positions = [], indices = [];
+  for (let ti = 0; ti <= thetaSeg; ti++) {
+    const theta = (ti / thetaSeg) * Math.PI;
+    for (let pi = 0; pi <= phiSeg; pi++) {
+      const phi = (pi / phiSeg) * Math.PI * 2;
+      const r = radiusFn(theta, phi);
+      positions.push(r * Math.sin(theta) * Math.cos(phi), r * Math.cos(theta), r * Math.sin(theta) * Math.sin(phi));
+    }
+  }
+  for (let ti = 0; ti < thetaSeg; ti++) {
+    for (let pi = 0; pi < phiSeg; pi++) {
+      const a = ti * (phiSeg + 1) + pi, b = a + phiSeg + 1, c = a + 1, d = b + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  addOccluderAndOutline(geo);
+
+  for (let i = 0; i < numLong; i++) {
+    const phi = (i / numLong) * Math.PI * 2;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const theta = (s / segments) * Math.PI;
+      const r = radiusFn(theta, phi);
+      pts.push(new THREE.Vector3(r * Math.sin(theta) * Math.cos(phi), r * Math.cos(theta), r * Math.sin(theta) * Math.sin(phi)));
+    }
+    addLine(pts, false);
+  }
+  for (let j = 1; j <= numLat; j++) {
+    const theta = (j / (numLat + 1)) * Math.PI;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const phi = (s / segments) * Math.PI * 2;
+      const r = radiusFn(theta, phi);
+      pts.push(new THREE.Vector3(r * Math.sin(theta) * Math.cos(phi), r * Math.cos(theta), r * Math.sin(theta) * Math.sin(phi)));
+    }
+    addLine(pts, true);
+  }
+}
+
+// ---------- Curled Paper: a strip that bends along its length AND rolls across its width ----------
+// (like a wood-shaving or leaf curl) - contour lines are curved arcs, matching how paper actually curls.
+function generateRandomPaperCurl() {
+  return {
+    spineArcAngle: 0.6 + Math.random() * 2.0,   // how much the strip bends along its length
+    spineRadius: 0.9 + Math.random() * 0.7,
+    crossArcAngle: 0.8 + Math.random() * 2.6,   // how tightly it's rolled across its width
+    crossRadius: 0.3 + Math.random() * 0.4
+  };
+}
+let paperCurlPoints = generateRandomPaperCurl();
+
+function buildPaperCurl(p) {
+  const T = 56, S = 28;
+  const Zaxis = new THREE.Vector3(0, 0, 1);
+
+  function spineFrame(t) {
+    const a = t * p.spineArcAngle;
+    return {
+      pos: new THREE.Vector3(p.spineRadius * Math.sin(a), p.spineRadius * (1 - Math.cos(a)), 0),
+      normal2D: new THREE.Vector3(Math.sin(a), -Math.cos(a), 0)
+    };
+  }
+
+  function computePoint(t, s) {
+    const { pos, normal2D } = spineFrame(t);
+    const angle = s * p.crossArcAngle; // s in [-0.5, 0.5]
+    const u = Math.sin(angle), v = 1 - Math.cos(angle);
+    return pos.clone()
+      .add(Zaxis.clone().multiplyScalar(p.crossRadius * u))
+      .add(normal2D.clone().multiplyScalar(-p.crossRadius * v));
+  }
+
+  const positions = [], indices = [];
+  for (let i = 0; i <= T; i++) {
+    const t = i / T;
+    for (let j = 0; j <= S; j++) {
+      const pt = computePoint(t, -0.5 + j / S);
+      positions.push(pt.x, pt.y, pt.z);
+    }
+  }
+  for (let i = 0; i < T; i++) {
+    for (let j = 0; j < S; j++) {
+      const a = i * (S + 1) + j, b = a + (S + 1), c = a + 1, d = b + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  addOccluderAndOutline(geo);
+
+  // Cross-contour arcs at intervals along the length - these follow the actual curl of the surface
+  const numLat = parseInt(latSlider.value);
+  for (let k = 0; k <= numLat + 1; k++) {
+    const t = k / (numLat + 1);
+    const pts = [];
+    for (let j = 0; j <= S; j++) pts.push(computePoint(t, -0.5 + j / S));
+    addLine(pts, false);
+  }
+  // Lines running the length: both edges + centerline
+  for (const sVal of [-0.5, 0, 0.5]) {
+    const pts = [];
+    for (let i = 0; i <= T; i++) pts.push(computePoint(i / T, sVal));
+    addLine(pts, false);
+  }
+}
+
+// ---------- Chameleon: simple pose-able figure built from capsule segments ----------
+// capsule profile: straight cylinder of `straightLength` capped with hemispheres of `radius`.
+// If shiftToProximal is true, the profile is shifted so its bottom pole sits at y=0 (used
+// for limbs, whose pivot/attachment point is the proximal end, not the center).
+function capsuleProfile(radius, straightLength, shiftToProximal) {
+  const halfL = straightLength / 2;
+  const capSegments = 6;
+  const pts = [];
+  for (let i = 0; i <= capSegments; i++) {
+    const a = (i / capSegments) * (Math.PI / 2);
+    pts.push({ r: radius * Math.sin(a), y: -halfL - radius * Math.cos(a) });
+  }
+  for (let i = 0; i <= capSegments; i++) {
+    const a = (i / capSegments) * (Math.PI / 2);
+    pts.push({ r: radius * Math.cos(a), y: halfL + radius * Math.sin(a) });
+  }
+  if (shiftToProximal) {
+    const minY = pts[0].y;
+    for (const p of pts) p.y -= minY;
+  }
+  return pts;
+}
+
+// Builds one body-part's solid + contour lines, transformed by an arbitrary matrix
+// so multiple parts can be assembled into a posed figure.
+function buildBodyPart(profile, matrix, latCount, longCount) {
+  const segments = 40;
+  const yMin = profile[0].y, yMax = profile[profile.length - 1].y;
+
+  const latheGeo = new THREE.LatheGeometry(profile.map(p => new THREE.Vector2(Math.max(p.r, 0.0001), p.y)), 28);
+  latheGeo.applyMatrix4(matrix);
+  addOccluderAndOutline(latheGeo);
+
+  for (let i = 0; i < longCount; i++) {
+    const phi = (i / longCount) * Math.PI * 2;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const y = yMin + (s / segments) * (yMax - yMin);
+      const r = profileRadiusAt(profile, y);
+      const v = new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi));
+      v.applyMatrix4(matrix);
+      pts.push(v);
+    }
+    addLine(pts, false);
+  }
+  for (let j = 1; j <= latCount; j++) {
+    const y = yMin + (j / (latCount + 1)) * (yMax - yMin);
+    const r = profileRadiusAt(profile, y);
+    if (r < 0.01) continue;
+    const pts = [];
+    for (let s = 0; s <= segments; s++) {
+      const phi = (s / segments) * Math.PI * 2;
+      const v = new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi));
+      v.applyMatrix4(matrix);
+      pts.push(v);
+    }
+    addLine(pts, true);
+  }
+}
+
+function buildLimb(profile, pivotPos, dirArr, latCount, longCount, poseMatrix) {
+  const dir = new THREE.Vector3(dirArr[0], dirArr[1], dirArr[2]).normalize();
+  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+  const localMatrix = new THREE.Matrix4().compose(pivotPos, quat, new THREE.Vector3(1, 1, 1));
+  buildBodyPart(profile, poseMatrix.clone().multiply(localMatrix), latCount, longCount);
+}
+
+const CHAMELEON_POSES = [
+  { name: 'Standing', pitch: 0, armL: [0.15, -0.95, 0.1], armR: [-0.15, -0.95, 0.1], legL: [0.12, -1, 0], legR: [-0.12, -1, 0], torsoY: 0 },
+  { name: 'Arms Up', pitch: 0, armL: [0.25, 0.95, 0.05], armR: [-0.25, 0.95, 0.05], legL: [0.12, -1, 0], legR: [-0.12, -1, 0], torsoY: 0 },
+  { name: 'Hands on Head', pitch: 0, armL: [0.15, 0.9, 0.3], armR: [-0.15, 0.9, 0.3], legL: [0.12, -1, 0], legR: [-0.12, -1, 0], torsoY: 0 },
+  { name: 'Star Jump', pitch: 0, armL: [0.75, 0.65, 0.05], armR: [-0.75, 0.65, 0.05], legL: [0.7, -0.7, 0], legR: [-0.7, -0.7, 0], torsoY: 0.05 },
+  { name: 'Victory Kick', pitch: 0, armL: [0.7, 0.7, 0], armR: [-0.2, 0.95, 0.15], legL: [0.5, -0.6, 0.3], legR: [-0.1, -1, 0], torsoY: 0.1 },
+  { name: 'Kneeling', pitch: 0, armL: [0.2, -0.9, 0.2], armR: [-0.2, -0.9, 0.2], legL: [0.3, -0.5, -0.8], legR: [-0.3, -0.5, -0.8], torsoY: -0.35 },
+  { name: 'Lying Down', pitch: Math.PI / 2, armL: [1.0, 0.3, 0], armR: [-1.0, 0.3, 0], legL: [0.6, -0.75, 0], legR: [-0.6, -0.75, 0], torsoY: 0 },
+  { name: 'Curled', pitch: Math.PI * 0.42, armL: [0.3, -0.6, 0.7], armR: [-0.3, -0.6, 0.7], legL: [0.25, -0.5, 0.85], legR: [-0.25, -0.5, 0.85], torsoY: -0.2 }
+];
+let chameleonPoseIndex = 0;
+
+function buildChameleon(pose) {
+  const latCount = Math.min(parseInt(latSlider.value), 6);
+  const longCount = Math.min(parseInt(longSlider.value), 8);
+  const poseMatrix = new THREE.Matrix4().makeRotationX(pose.pitch);
+
+  const torsoProfile = capsuleProfile(0.24, 0.34, false);
+  const headProfile = capsuleProfile(0.20, 0.02, false);
+  const armProfile = capsuleProfile(0.095, 0.36, true);
+  const legProfile = capsuleProfile(0.12, 0.5, true);
+
+  const torsoY = pose.torsoY;
+  buildBodyPart(torsoProfile, poseMatrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, torsoY, 0)), latCount, longCount);
+
+  const headY = torsoY + 0.17 + 0.20 + 0.20;
+  buildBodyPart(headProfile, poseMatrix.clone().multiply(new THREE.Matrix4().makeTranslation(0, headY, 0)), Math.min(latCount, 4), Math.min(longCount, 8));
+
+  buildLimb(armProfile, new THREE.Vector3(0.28, torsoY + 0.14, 0), pose.armL, latCount, longCount, poseMatrix);
+  buildLimb(armProfile, new THREE.Vector3(-0.28, torsoY + 0.14, 0), pose.armR, latCount, longCount, poseMatrix);
+  buildLimb(legProfile, new THREE.Vector3(0.11, torsoY - 0.18, 0), pose.legL, latCount, longCount, poseMatrix);
+  buildLimb(legProfile, new THREE.Vector3(-0.11, torsoY - 0.18, 0), pose.legR, latCount, longCount, poseMatrix);
+}
+
+// ---------- Rebuild orchestration ----------
+function rebuild() {
+  clearShape();
+  const shape = shapeSelect.value;
+
+  stretchField.style.display = (shape === 'ellipsoid' || shape === 'cylinder') ? 'block' : 'none';
+  radiusField.style.display = (shape === 'cylinder') ? 'block' : 'none';
+  cubeWidthField.style.display = (shape === 'cube') ? 'block' : 'none';
+  cubeHeightField.style.display = (shape === 'cube') ? 'block' : 'none';
+  cubeDepthField.style.display = (shape === 'cube') ? 'block' : 'none';
+  regenField.style.display = (shape === 'revolved' || shape === 'organic' || shape === 'paper' || shape === 'chameleon') ? 'block' : 'none';
+  const regenBtn = document.getElementById('regenBlobBtn');
+  if (shape === 'chameleon') regenBtn.textContent = 'Random Pose';
+  else if (shape === 'paper') regenBtn.textContent = 'New Curl';
+  else regenBtn.textContent = 'Regenerate Blob';
+
+  if (shape === 'sphere') buildSphere(1.3, 1);
+  else if (shape === 'ellipsoid') buildSphere(1.1, parseFloat(stretchSlider.value));
+  else if (shape === 'cylinder') buildCylinder(parseFloat(stretchSlider.value), parseFloat(radiusSlider.value));
+  else if (shape === 'cube') buildCube(1.6 * parseFloat(cubeWidthSlider.value), 1.6 * parseFloat(cubeHeightSlider.value), 1.6 * parseFloat(cubeDepthSlider.value));
+  else if (shape === 'teardrop') buildLatheShape(TEARDROP_PROFILE);
+  else if (shape === 'lemon') buildLatheShape(LEMON_PROFILE);
+  else if (shape === 'apple') { buildLatheShape(APPLE_PROFILE); addAppleStem(); }
+  else if (shape === 'pumpkin') buildPumpkin();
+  else if (shape === 'bottle') buildLatheShape(BOTTLE_PROFILE);
+  else if (shape === 'teapot') { buildLatheShape(TEAPOT_PROFILE); addTeapotHandleAndSpout(); }
+  else if (shape === 'revolved') buildLatheShape(revolvedProfile);
+  else if (shape === 'organic') buildOrganicBlob();
+  else if (shape === 'paper') buildPaperCurl(paperCurlPoints);
+  else if (shape === 'chameleon') buildChameleon(CHAMELEON_POSES[chameleonPoseIndex]);
+}
+
+// ---------- Event wiring ----------
+[shapeSelect, latSlider, longSlider, stretchSlider, radiusSlider,
+ cubeWidthSlider, cubeHeightSlider, cubeDepthSlider, thickSlider].forEach(el => {
+  el.addEventListener('input', () => {
+    latVal.textContent = latSlider.value;
+    longVal.textContent = longSlider.value;
+    stretchVal.textContent = stretchSlider.value;
+    radiusVal.textContent = radiusSlider.value;
+    cubeWidthVal.textContent = cubeWidthSlider.value;
+    cubeHeightVal.textContent = cubeHeightSlider.value;
+    cubeDepthVal.textContent = cubeDepthSlider.value;
+    thickVal.textContent = thickSlider.value;
+    rebuild();
+  });
+});
+
+document.getElementById('regenBlobBtn').addEventListener('click', () => {
+  const s = shapeSelect.value;
+  if (s === 'revolved') revolvedProfile = generateRevolvedProfile();
+  else if (s === 'organic') organicBlobBumps = generateOrganicBlobBumps();
+  else if (s === 'paper') paperCurlPoints = generateRandomPaperCurl();
+  else if (s === 'chameleon') chameleonPoseIndex = Math.floor(Math.random() * CHAMELEON_POSES.length);
+  rebuild();
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => {
+  camDistance = DEFAULT_DISTANCE;
+  panTarget.set(0, 0, 0);
+  updateCameraTransform();
+  objectQuaternion = new THREE.Quaternion().setFromEuler(DEFAULT_EULER);
+  if (currentGroup) currentGroup.quaternion.copy(objectQuaternion);
+});
+
+document.getElementById('screenshotBtn').addEventListener('click', () => {
+  renderer.render(scene, camera);
+  const link = document.createElement('a');
+  link.download = 'cross-contour-shape.png';
+  link.href = renderer.domElement.toDataURL('image/png');
+  link.click();
+});
+
+// ---------- Init ----------
+rebuild();
+
+function animate() {
+  requestAnimationFrame(animate);
+  renderer.render(scene, camera);
+}
+animate();
+
+</script>
+</body>
+</html>
